@@ -142,6 +142,10 @@ class Engine:
                 time.time() * 1000 < event.get_minimum_start_time_absolute():
             wait_time = event.get_minimum_start_time_absolute() - time.time() * 1000
             event.acquisition_.block_unless_aborted(wait_time)
+            if event.acquisition_.is_abort_requested():
+                # Abort while waiting for the minimum start time: don't run the event
+                return
+            time.sleep(0.001)
 
         if event.is_acquisition_finished_event():
             # signal to finish saving thread and mark acquisition as finished
@@ -209,8 +213,13 @@ class Engine:
                     time.time() * 1000 < event.get_minimum_start_time_absolute():
                 try:
                     self.abort_if_requested(event, hardware_sequences_in_progress)
+                    if event.acquisition_.is_abort_requested():
+                        # Abort while waiting for next time point: sequences were
+                        # stopped by abort_if_requested above; don't run the event
+                        return
                     wait_time = event.get_minimum_start_time_absolute() - time.time() * 1000
                     event.acquisition_.block_unless_aborted(wait_time)
+                    time.sleep(0.001)
                 except Exception:
                     # Abort while waiting for next time point
                     return
