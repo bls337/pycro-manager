@@ -54,18 +54,23 @@ class PythonBackendAcquisition(Acquisition, metaclass=NumpyDocstringInheritanceM
         # create a thread that submits events
         # events can be added to the queue through image processors, hooks, or the acquire method
         def submit_events():
-            while True:
-                event_or_events = self._event_queue.get()
-                if event_or_events is None:
-                    self._acq.finish()
-                    self._acq.block_until_events_finished()
-                    break
-                _validate_acq_events(event_or_events)
-                if isinstance(event_or_events, dict):
-                    event_or_events = [event_or_events]
-                # convert to objects
-                event_or_events = [AcquisitionEvent.from_json(event, self._acq) for event in event_or_events]
-                self._acq.submit_event_iterator(iter(event_or_events))
+            try:
+                while True:
+                    event_or_events = self._event_queue.get()
+                    if event_or_events is None:
+                        self._acq.finish()
+                        self._acq.block_until_events_finished()
+                        break
+                    _validate_acq_events(event_or_events)
+                    if isinstance(event_or_events, dict):
+                        event_or_events = [event_or_events]
+                    # convert to objects
+                    event_or_events = [AcquisitionEvent.from_json(event, self._acq) for event in event_or_events]
+                    self._acq.submit_event_iterator(iter(event_or_events))
+            except Exception as e:
+                # If anything went wrong (e.g. an invalid event), abort the acquisition
+                # so the error surfaces through await_completion rather than hanging it
+                self.abort(e)
         self._event_thread = threading.Thread(target=submit_events)
         self._event_thread.start()
 
